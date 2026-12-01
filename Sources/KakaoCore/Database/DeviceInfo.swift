@@ -175,28 +175,31 @@ public enum DeviceInfo {
         return nil
     }
 
-    private static func activeAccountHash(from plist: [String: Any]) -> String? {
+    static func activeAccountHash(from plist: [String: Any]) -> String? {
         // SHA-512("0") = 31bca02... is the default/empty account
         let emptyHash = "31bca02094eb78126a517b206a88c73cfa9ec6f704c7030d18212cace820f025f00bf0ea68dbf3f3a5436ca63b53bf7bf80ad8d5de7d8359d0b7fed9dbc3ab99"
-        // Match any key ending with "REVISION:<128-char hex>" (e.g. DESIGNATEDFRIENDSREVISION:,
-        // GETCONFREVISON:, DENYFILEEXTIONSIONREVISION:, GETCONFREVISONBYMORESETTINGS:)
+        // Match any key ending with ":<128-char hex>" (e.g. DESIGNATEDFRIENDSREVISION:,
+        // GETCONFREVISON:, DENYFILEEXTIONSIONREVISION:, GETCONFREVISONBYMORESETTINGS:).
+        // The same hash also suffixes non-numeric keys (GETCONFETC:, GETCONFWIFI:, … hold
+        // archived Data), so a hash is active if ANY of its keys has a non-zero number.
+        // Dictionary iteration order is randomized per process, so the decision must not
+        // depend on which key is visited first.
         let hexPattern = try! NSRegularExpression(pattern: "^[0-9a-f]{128}$")
-        var seen = Set<String>()
+        var active = Set<String>()
         for (key, val) in plist {
             guard let colonIdx = key.lastIndex(of: ":") else { continue }
             let suffix = String(key[key.index(after: colonIdx)...])
             guard suffix.count == 128,
-                  hexPattern.firstMatch(in: suffix, range: NSRange(suffix.startIndex..., in: suffix)) != nil,
                   suffix != emptyHash,
-                  !seen.contains(suffix) else { continue }
-            seen.insert(suffix)
+                  hexPattern.firstMatch(in: suffix, range: NSRange(suffix.startIndex..., in: suffix)) != nil
+            else { continue }
             let intVal: Int
             if let v = val as? Int { intVal = v }
             else if let v = val as? Double { intVal = Int(v) }
-            else { intVal = 0 }
-            if intVal != 0 { return suffix }
+            else { continue }
+            if intVal != 0 { active.insert(suffix) }
         }
-        return nil
+        return active.sorted().first
     }
 
     /// Recover a userId by brute-forcing the SHA-512 pre-image.

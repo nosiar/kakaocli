@@ -114,6 +114,14 @@ func openDatabase(dbPath: String?, key: String?, userId userIdOverride: Int? = n
                 }
             }
 
+            // Opening an encrypted DB without a key "succeeds" and only fails at the
+            // first query with a misleading "file is not a database" — fail here instead.
+            guard let foundKey else {
+                throw KakaoError.databaseOpenFailed(
+                    "could not derive a working key for \(discoveredPath) " +
+                    "(tried userIds: \(candidateIds.map(String.init).joined(separator: ", ")))"
+                )
+            }
             path = discoveredPath
             secureKey = foundKey
         }

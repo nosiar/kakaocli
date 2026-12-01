@@ -132,6 +132,10 @@ func resolveDatabasePath(dbPath: String?, key: String?) throws -> (path: String,
         }
     }
 
-    // Return the discovered path without a key — caller will get a decryption error
-    return (discoveredPath, nil)
+    // Opening an encrypted DB without a key "succeeds" and only fails at the
+    // first query with a misleading "file is not a database" — fail here instead.
+    throw KakaoError.databaseOpenFailed(
+        "could not derive a working key for \(discoveredPath) " +
+        "(tried userIds: \(candidateIds.map(String.init).joined(separator: ", ")))"
+    )
 }
